@@ -1,253 +1,148 @@
 <?php
-// Database connection
-$servername = "localhost";
-$username = "root"; // Replace with your DB username
-$password = ""; // Replace with your DB password
-$dbname = "hospital"; // Replace with your DB name
+require 'connect.php';
+require 'layout.php';
+require_role('Admin');
 
-$conn = new mysqli($servername, $username, $password, $dbname);
+// Each button on this page sends its name. Every action maps to one statement and its form fields.
+const ADMIN_ACTIONS = [
+    'add_blood'          => ['INSERT INTO BloodBank (BloodType, UnitsAvailable, CostPerUnit) VALUES (?, ?, ?)', ['blood_type', 'units', 'cost']],
+    'update_blood_units' => ['UPDATE BloodBank SET UnitsAvailable = ? WHERE BloodID = ?', ['new_units', 'blood_id']],
+    'delete_blood'       => ['DELETE FROM BloodBank WHERE BloodID = ?', ['blood_id']],
+    'add_test'           => ['INSERT INTO MedicalTests (TestName, TestPrice) VALUES (?, ?)', ['test_name', 'test_price']],
+    'update_test_price'  => ['UPDATE MedicalTests SET TestPrice = ? WHERE TestID = ?', ['new_price', 'test_id']],
+    'delete_test'        => ['DELETE FROM MedicalTests WHERE TestID = ?', ['test_id']],
+    'delete_user'        => ['DELETE FROM Users WHERE UserID = ?', ['user_id']],
+];
 
-// Check connection
-if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error);
+foreach (ADMIN_ACTIONS as $action => [$sql, $fields]) {
+    if (isset($_POST[$action])) {
+        db_query($conn, $sql, array_map(fn($field) => $_POST[$field], $fields));
+    }
 }
 
-// Add Blood Unit
-if (isset($_POST['add_blood'])) {
-    $blood_type = $_POST['blood_type'];
-    $units = $_POST['units'];
-    $cost = $_POST['cost'];
-    $conn->query("INSERT INTO BloodBank (BloodType, UnitsAvailable, CostPerUnit) VALUES ('$blood_type', '$units', '$cost')");
+$doctors = db_query($conn, "SELECT * FROM Users WHERE Role = 'Doctor'");
+$patients = db_query($conn, "SELECT * FROM Users WHERE Role = 'Patient'");
+$bloodbank = db_query($conn, 'SELECT * FROM BloodBank');
+$tests = db_query($conn, 'SELECT * FROM MedicalTests');
+
+/** Table of users with a search box and a delete button per row. */
+function user_section(string $title, string $id, mysqli_result $users, string $column, string $columnLabel): void
+{
+    ?>
+        <section class="panel">
+            <h2><?= e($title) ?></h2>
+            <input class="search" type="search" placeholder="Search" aria-label="Search: <?= e($title) ?>" data-table="<?= e($id) ?>">
+            <div class="table-wrap">
+                <table id="<?= e($id) ?>">
+                    <thead><tr><th>ID</th><th>Name</th><th><?= e($columnLabel) ?></th><th>Action</th></tr></thead>
+                    <tbody>
+                        <?php foreach ($users as $user): ?>
+                            <tr>
+                                <td><?= e($user['UserID']) ?></td>
+                                <td><?= e($user['FirstName'] . ' ' . $user['LastName']) ?></td>
+                                <td><?= e($user[$column]) ?></td>
+                                <td>
+                                    <form method="post">
+                                        <input type="hidden" name="user_id" value="<?= e($user['UserID']) ?>">
+                                        <button class="button button-danger button-small" type="submit" name="delete_user">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    <?php
 }
 
-// Update Blood Units
-if (isset($_POST['update_blood_units'])) {
-    $blood_id = $_POST['blood_id'];
-    $new_units = $_POST['new_units'];
-    $conn->query("UPDATE BloodBank SET UnitsAvailable = '$new_units' WHERE BloodID = '$blood_id'");
-}
-
-// Add Medical Test
-if (isset($_POST['add_test'])) {
-    $test_name = $_POST['test_name'];
-    $test_price = $_POST['test_price'];
-    $conn->query("INSERT INTO MedicalTests (TestName, TestPrice) VALUES ('$test_name', '$test_price')");
-}
-
-// Update Medical Test Price
-if (isset($_POST['update_test_price'])) {
-    $test_id = $_POST['test_id'];
-    $new_price = $_POST['new_price'];
-    $conn->query("UPDATE MedicalTests SET TestPrice = '$new_price' WHERE TestID = '$test_id'");
-}
-
-// Delete User
-if (isset($_POST['delete_user'])) {
-    $user_id = $_POST['user_id'];
-    $conn->query("DELETE FROM Users WHERE UserID = '$user_id'");
-}
-
-// Delete Medical Test
-if (isset($_POST['delete_test'])) {
-    $test_id = $_POST['test_id'];
-    $conn->query("DELETE FROM MedicalTests WHERE TestID = '$test_id'");
-}
-
-// Delete Blood Group
-if (isset($_POST['delete_blood'])) {
-    $blood_id = $_POST['blood_id'];
-    $conn->query("DELETE FROM BloodBank WHERE BloodID = '$blood_id'");
-}
-
-
-// View Data
-$doctors = $conn->query("SELECT * FROM Users WHERE Role = 'Doctor'");
-$patients = $conn->query("SELECT * FROM Users WHERE Role = 'Patient'");
-$bloodbank = $conn->query("SELECT * FROM BloodBank");
-$tests = $conn->query("SELECT * FROM MedicalTests");
+page_header('Admin control panel');
+user_section('Manage doctors', 'doctorTable', $doctors, 'Specialty', 'Specialty');
+user_section('Manage patients', 'patientTable', $patients, 'Gender', 'Gender');
 ?>
-
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Control Panel</title>
-    <link rel="stylesheet" href="../style/admin.css">
-    <script>
-        function searchTable(inputId, tableId) {
-            const input = document.getElementById(inputId).value.toUpperCase();
-            const table = document.getElementById(tableId);
-            const rows = table.getElementsByTagName("tr");
-
-            for (let i = 1; i < rows.length; i++) {
-                const cells = rows[i].getElementsByTagName("td");
-                let match = false;
-                for (let j = 0; j < cells.length; j++) {
-                    if (cells[j].innerText.toUpperCase().includes(input)) {
-                        match = true;
-                        break;
-                    }
-                }
-                rows[i].style.display = match ? "" : "none";
-            }
-        }
-    </script>
-</head>
-<body>
-    
-    <div class="admin-container">
-        <div id="logout">
-        <form action="../php/logout.php" method="POST">
-                <button type="submit">Logout</button>
-            </form>
-        </div>
-        <h1>Admin Control Panel</h1>
-
-        <!-- Doctor Management -->
-        <section class="admin-section">
-            <h2>Manage Doctors</h2>
-            <input type="text" id="searchDoctors" placeholder="Search Doctors..." onkeyup="searchTable('searchDoctors', 'doctorTable')">
-            <table id="doctorTable">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Name</th>
-                        <th>Specialty</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php while ($doctor = $doctors->fetch_assoc()) { ?>
-                        <tr>
-                            <td><?= $doctor['UserID'] ?></td>
-                            <td><?= $doctor['FirstName'] . " " . $doctor['LastName'] ?></td>
-                            <td><?= $doctor['Specialty'] ?></td>
-                            <td>
-                                <form method="post">
-                                    <input type="hidden" name="user_id" value="<?= $doctor['UserID'] ?>">
-                                    <button type="submit" name="delete_user">Delete</button>
-                                </form>
-                            </td>
-                        </tr>
-                    <?php } ?>
-                </tbody>
-            </table>
-        </section>
-
-        <!-- Patient Management -->
-        <section class="admin-section">
-            <h2>Manage Patients</h2>
-            <input type="text" id="searchPatients" placeholder="Search Patients..." onkeyup="searchTable('searchPatients', 'patientTable')">
-            <table id="patientTable">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Name</th>
-                        <th>Gender</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php while ($patient = $patients->fetch_assoc()) { ?>
-                        <tr>
-                            <td><?= $patient['UserID'] ?></td>
-                            <td><?= $patient['FirstName'] . " " . $patient['LastName'] ?></td>
-                            <td><?= $patient['Gender'] ?></td>
-                            <td>
-                                <form method="post">
-                                    <input type="hidden" name="user_id" value="<?= $patient['UserID'] ?>">
-                                    <button type="submit" name="delete_user">Delete</button>
-                                </form>
-                            </td>
-                        </tr>
-                    <?php } ?>
-                </tbody>
-            </table>
-        </section>
-
-        <!-- Blood Bank Management -->
-        <section class="admin-section">
-            <h2>Manage Blood Bank</h2>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Blood Type</th>
-                        <th>Units Available</th>
-                        <th>Cost Per Unit</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php while ($blood = $bloodbank->fetch_assoc()) { ?>
-                        <tr>
-                            <td><?= $blood['BloodType'] ?></td>
-                            <td><?= $blood['UnitsAvailable'] ?></td>
-                            <td><?= $blood['CostPerUnit'] ?></td>
-                            <td>
-                                <form method="post" style="display: inline;">
-                                    <input type="hidden" name="blood_id" value="<?= $blood['BloodID'] ?>">
-                                    <input type="number" name="new_units" placeholder="New Units" required>
-                                    <button type="submit" name="update_blood_units">Update</button>
-                                </form>
-                                <form method="post" style="display: inline;">
-                                    <input type="hidden" name="blood_id" value="<?= $blood['BloodID'] ?>">
-                                    <button type="submit" name="delete_blood">Delete</button>
-                                </form>
-                            </td>
-                        </tr>
-                    <?php } ?>
-                </tbody>
-            </table>
-            <form method="post" class="add-form">
-                <input type="text" name="blood_type" placeholder="Blood Type" required>
-                <input type="number" name="units" placeholder="Units Available" required>
-                <input type="number" name="cost" placeholder="Cost Per Unit" required>
-                <button type="submit" name="add_blood">Add Blood</button>
+        <section class="panel">
+            <h2>Manage blood bank</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Blood type</th><th class="number">Units available</th><th class="number">Cost per unit (BDT)</th><th>Action</th></tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($bloodbank as $blood): ?>
+                            <tr>
+                                <td><?= e($blood['BloodType']) ?></td>
+                                <td class="number"><?= e($blood['UnitsAvailable']) ?></td>
+                                <td class="number"><?= e($blood['CostPerUnit']) ?></td>
+                                <td class="actions">
+                                    <form method="post">
+                                        <input type="hidden" name="blood_id" value="<?= e($blood['BloodID']) ?>">
+                                        <input type="number" name="new_units" placeholder="New units" aria-label="New units for <?= e($blood['BloodType']) ?>" required>
+                                        <button class="button button-small" type="submit" name="update_blood_units">Update</button>
+                                    </form>
+                                    <form method="post">
+                                        <input type="hidden" name="blood_id" value="<?= e($blood['BloodID']) ?>">
+                                        <button class="button button-danger button-small" type="submit" name="delete_blood">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <form class="inline-form" method="post">
+                <input type="text" name="blood_type" placeholder="Blood type" aria-label="Blood type" required>
+                <input type="number" name="units" placeholder="Units available" aria-label="Units available" required>
+                <input type="number" name="cost" placeholder="Cost per unit" aria-label="Cost per unit" required>
+                <button class="button" type="submit" name="add_blood">Add blood</button>
             </form>
         </section>
 
-
-        <!-- Medical Test Management -->
-        <section class="admin-section">
-            <h2>Manage Medical Tests</h2>
-            <input type="text" id="searchTests" placeholder="Search Medical Tests..." onkeyup="searchTable('searchTests', 'testTable')">
-            <table id="testTable">
-                <thead>
-                    <tr>
-                        <th>Test ID</th>
-                        <th>Test Name</th>
-                        <th>Price</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php while ($test = $tests->fetch_assoc()) { ?>
-                        <tr>
-                            <td><?= $test['TestID'] ?></td>
-                            <td><?= $test['TestName'] ?></td>
-                            <td><?= $test['TestPrice'] ?></td>
-                            <td>
-                                <form method="post" style="display: inline;">
-                                    <input type="hidden" name="test_id" value="<?= $test['TestID'] ?>">
-                                    <button type="submit" name="delete_test">Delete</button>
-                                </form>
-                                <form method="post" style="display: inline;">
-                                    <input type="hidden" name="test_id" value="<?= $test['TestID'] ?>">
-                                    <input type="number" name="new_price" placeholder="New Price" required>
-                                    <button type="submit" name="update_test_price">Update Price</button>
-                                </form>
-                            </td>
-                        </tr>
-                    <?php } ?>
-                </tbody>
-            </table>
-            <form method="post" class="add-form">
-                <input type="text" name="test_name" placeholder="Test Name" required>
-                <input type="number" name="test_price" placeholder="Price" required>
-                <button type="submit" name="add_test">Add Test</button>
+        <section class="panel">
+            <h2>Manage medical tests</h2>
+            <input class="search" type="search" placeholder="Search" aria-label="Search medical tests" data-table="testTable">
+            <div class="table-wrap">
+                <table id="testTable">
+                    <thead><tr><th>ID</th><th>Test name</th><th class="number">Price (BDT)</th><th>Action</th></tr></thead>
+                    <tbody>
+                        <?php foreach ($tests as $test): ?>
+                            <tr>
+                                <td><?= e($test['TestID']) ?></td>
+                                <td><?= e($test['TestName']) ?></td>
+                                <td class="number"><?= e($test['TestPrice']) ?></td>
+                                <td class="actions">
+                                    <form method="post">
+                                        <input type="hidden" name="test_id" value="<?= e($test['TestID']) ?>">
+                                        <input type="number" name="new_price" placeholder="New price" aria-label="New price for <?= e($test['TestName']) ?>" required>
+                                        <button class="button button-small" type="submit" name="update_test_price">Update</button>
+                                    </form>
+                                    <form method="post">
+                                        <input type="hidden" name="test_id" value="<?= e($test['TestID']) ?>">
+                                        <button class="button button-danger button-small" type="submit" name="delete_test">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <form class="inline-form" method="post">
+                <input type="text" name="test_name" placeholder="Test name" aria-label="Test name" required>
+                <input type="number" name="test_price" placeholder="Price" aria-label="Price" required>
+                <button class="button" type="submit" name="add_test">Add test</button>
             </form>
         </section>
-    </div>
-</body>
-</html>
+
+        <script>
+            // Hides the rows that do not contain the search text.
+            document.querySelectorAll('.search').forEach((box) => {
+                box.addEventListener('input', () => {
+                    const text = box.value.toUpperCase();
+                    document.querySelectorAll(`#${box.dataset.table} tbody tr`).forEach((row) => {
+                        const cells = [...row.cells];
+                        row.hidden = !cells.some((cell) => cell.innerText.toUpperCase().includes(text));
+                    });
+                });
+            });
+        </script>
+<?php
+page_footer();

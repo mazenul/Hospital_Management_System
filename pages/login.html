@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign in | Friends Care Hospital</title>
+    <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+    <header class="site-header">
+        <a class="brand" href="../index.html">Friends Care Hospital</a>
+        <nav class="site-nav" aria-label="Main">
+            <a href="../php/display_doctor.php">Doctors</a>
+            <a href="../php/medical_test.php">Medical tests</a>
+            <a href="../php/bloodbank.php">Blood bank</a>
+            <a href="../pages/emergency.html">Emergency</a>
+            <a href="../pages/login.html">Sign in</a>
+            <a class="button button-light" href="../pages/signup.html">Sign up</a>
+        </nav>
+    </header>
+
+    <main class="page page-narrow">
+        <h1>Sign in</h1>
+        <form class="form panel" action="../php/login.php" method="POST">
+            <label for="username">Username</label>
+            <input type="text" id="username" name="username" autocomplete="username" required>
+
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" autocomplete="current-password" required>
+
+            <button class="button" type="submit">Sign in</button>
+        </form>
+        <p>New here? <a href="signup.html">Create an account</a></p>
+    </main>
+
+    <footer class="site-footer">
+        <p>&copy; 2024 Three Friends Hospital. Student project for CSE 311, Database Management System.</p>
+    </footer>
+</body>
+</html>
