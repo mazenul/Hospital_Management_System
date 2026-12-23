@@ -1,54 +1,22 @@
 <?php
-// Database connection
-$servername = "localhost";
-$username = "root"; // Replace with your database username
-$password = ""; // Replace with your database password
-$dbname = "hospital"; // Your database name
+require 'connect.php';
+require 'layout.php';
 
-$conn = new mysqli($servername, $username, $password, $dbname);
+$doctors = db_query($conn, "SELECT FirstName, LastName, Specialty FROM Users WHERE Role = 'Doctor'");
 
-// Check connection
-if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error);
-}
-
-// Fetch doctor details
-$sql = "SELECT FirstName, LastName, Specialty FROM Users WHERE Role = 'Doctor'";
-$result = $conn->query($sql);
-
+page_header('Our doctors');
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Doctors</title>
-    <link rel="stylesheet" href="../style/display_doctor.css"> <!-- Link to external CSS -->
-</head>
-<body>
-    <div class="container">
-        <h1>Our Doctors</h1>
-        <div id="back">
-        <button><a href="../Pages/index.html">Back</a></button>
-        </div>
-        <div class="doctor-list">
-            <?php
-            if ($result->num_rows > 0) {
-                while ($row = $result->fetch_assoc()) {
-                    echo '<div class="doctor-card">';
-                    echo '<h2>' . htmlspecialchars($row['FirstName']) . ' ' . htmlspecialchars($row['LastName']) . '</h2>';
-                    echo '<p>Specialization: ' . htmlspecialchars($row['Specialty']) . '</p>';
-                    echo '</div>';
-                }
-            } else {
-                echo '<p>No doctors available at the moment.</p>';
-            }
-            ?>
-        </div>
-    </div>
-</body>
-</html>
-
+        <?php if ($doctors->num_rows > 0): ?>
+            <ul class="card-grid">
+                <?php foreach ($doctors as $doctor): ?>
+                    <li class="card">
+                        <h2><?= e($doctor['FirstName'] . ' ' . $doctor['LastName']) ?></h2>
+                        <p>Specialization: <?= e($doctor['Specialty']) ?></p>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php else: ?>
+            <p class="empty">No doctors available at the moment.</p>
+        <?php endif; ?>
 <?php
-$conn->close();
-?>
+page_footer();

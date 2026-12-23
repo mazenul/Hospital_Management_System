@@ -1,34 +1,24 @@
 <?php
-// php/login.php
-session_start();
-include 'connect.php';
+require 'connect.php';
+require 'layout.php';
+start_session();
 
-if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-    $username = mysqli_real_escape_string($conn, $_POST['username']);
-    $password = mysqli_real_escape_string($conn, md5($_POST['password']));
-
-    $sql = "SELECT * FROM Users WHERE Username='$username' AND Password='$password'";
-    $result = $conn->query($sql);
-
-    if ($result->num_rows > 0) {
-        $row = $result->fetch_assoc();
-        $_SESSION['UserID'] = $row['UserID'];
-        $_SESSION['Role'] = $row['Role'];
-
-        switch ($row['Role']) {
-            case 'Admin':
-                header('Location: ../php/admin.php');
-                break;
-            case 'Doctor':
-                header('Location: ../php/doctor.php');
-                break;
-            case 'Patient':
-                header('Location: ../php/patient.php');
-                break;
-        }
-        exit();
-    } else {
-        echo "Invalid username or password";
-    }
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: ../pages/login.html');
+    exit();
 }
-$conn->close();
+
+$user = db_query(
+    $conn,
+    'SELECT UserID, Role FROM Users WHERE Username = ? AND Password = ?',
+    [$_POST['username'], md5($_POST['password'])]
+)->fetch_assoc();
+
+if (!$user) {
+    message_page('Sign in failed', 'Invalid username or password.', '../pages/login.html', 'Try again');
+}
+
+session_regenerate_id(true);
+$_SESSION['UserID'] = $user['UserID'];
+$_SESSION['Role'] = $user['Role'];
+header('Location: ' . DASHBOARDS[$user['Role']]);

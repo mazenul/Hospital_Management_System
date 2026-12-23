@@ -1,99 +1,76 @@
 <?php
-// Database connection
-$servername = "localhost";
-$username = "root";
-$password = ""; // Your MySQL password
-$dbname = "hospital";
+require 'connect.php';
+require 'layout.php';
+require_role('Patient');
 
-$conn = new mysqli($servername, $username, $password, $dbname);
+const OPENING_TIME = '12:00';
+const CLOSING_TIME = '22:00';
 
-// Check connection
-if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error);
-}
+$message = '';
+$success = false;
 
-session_start();
-$patientID = $_SESSION['UserID'];
-
-if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-    // Handle appointment creation
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $doctorID = $_POST['doctor_id'];
-    $appointmentDate = $_POST['appointment_date'];
-    $appointmentTime = $_POST['appointment_time'];
+    $date = $_POST['appointment_date'];
+    $time = $_POST['appointment_time'];
+    $time24 = date('H:i', strtotime($time));
 
-    // Convert time to 24-hour format for comparison
-    $appointmentTime24 = date("H:i", strtotime($appointmentTime));
-    $startTime = "12:00";
-    $endTime = "22:00";
-
-    // Check if the appointment time is within the allowed range
-    if ($appointmentTime24 < $startTime || $appointmentTime24 > $endTime) {
-        echo "<script>alert('Appointment time must be between 12:00 PM and 10:00 PM.');</script>";
+    if ($time24 < OPENING_TIME || $time24 > CLOSING_TIME) {
+        $message = 'Appointment time must be between 12:00 PM and 10:00 PM.';
     } else {
-        // Check if the doctor already has an appointment at the same time
-        $sqlCheck = "SELECT * FROM Appointments 
-                     WHERE DoctorID = $doctorID AND AppointmentDate = '$appointmentDate' AND AppointmentTime = '$appointmentTime'";
-        $resultCheck = $conn->query($sqlCheck);
+        $clash = db_query(
+            $conn,
+            'SELECT AppointmentID FROM Appointments
+             WHERE DoctorID = ? AND AppointmentDate = ? AND AppointmentTime = ?',
+            [$doctorID, $date, $time]
+        );
 
-        if ($resultCheck->num_rows > 0) {
-            echo "<script>alert('The doctor already has an appointment at this time. Please choose a different time.');</script>";
+        if ($clash->num_rows > 0) {
+            $message = 'The doctor already has an appointment at this time. Please choose a different time.';
         } else {
-            // Insert the appointment into the database
-            $sql = "INSERT INTO Appointments (DoctorID, PatientID, AppointmentDate, AppointmentTime, Status)
-                    VALUES ($doctorID, $patientID, '$appointmentDate', '$appointmentTime', 'Pending')";
-
-            if ($conn->query($sql) === TRUE) {
-                echo "<script>alert('Appointment created successfully!');</script>";
-            } else {
-                echo "<script>alert('Error: " . $conn->error . "');</script>";
-            }
+            db_query(
+                $conn,
+                "INSERT INTO Appointments (DoctorID, PatientID, AppointmentDate, AppointmentTime, Status)
+                 VALUES (?, ?, ?, ?, 'Pending')",
+                [$doctorID, $_SESSION['UserID'], $date, $time]
+            );
+            $message = 'Appointment created successfully!';
+            $success = true;
         }
     }
 }
 
-// Fetch available doctors
-$sqlDoctors = "SELECT UserID, FirstName, LastName, Specialty FROM Users WHERE Role = 'Doctor'";
-$resultDoctors = $conn->query($sqlDoctors);
+$doctors = db_query($conn, "SELECT UserID, FirstName, LastName, Specialty FROM Users WHERE Role = 'Doctor'");
+
+page_header('Create an appointment');
 ?>
+        <?php if ($message): ?>
+            <p class="notice <?= $success ? '' : 'notice-error' ?>" role="status"><?= e($message) ?></p>
+        <?php endif; ?>
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Create Appointment</title>
-    <link rel="stylesheet" href="../style/appointment.css">
-</head>
-<body>
-    <div class="container">
-        <h1>Create an Appointment</h1>
-        <form method="POST" action="appointments.php">
-            <label for="doctor_id">Select Doctor:</label>
-            <select id="doctor_id" name="doctor_id" required>
-                <?php
-                if ($resultDoctors->num_rows > 0) {
-                    while ($row = $resultDoctors->fetch_assoc()) {
-                        echo "<option value='" . $row['UserID'] . "'>Dr. " . $row['FirstName'] . " " . $row['LastName'] . " (" . $row['Specialty'] . ")</option>";
-                    }
-                } else {
-                    echo "<option value=''>No doctors available</option>";
-                }
-                ?>
-            </select>
+        <section class="panel">
+            <form class="form" method="POST" action="appointments.php">
+                <label for="doctor_id">Doctor</label>
+                <select id="doctor_id" name="doctor_id" required>
+                    <?php foreach ($doctors as $doctor): ?>
+                        <option value="<?= e($doctor['UserID']) ?>">
+                            Dr. <?= e("{$doctor['FirstName']} {$doctor['LastName']} ({$doctor['Specialty']})") ?>
+                        </option>
+                    <?php endforeach; ?>
+                    <?php if ($doctors->num_rows === 0): ?>
+                        <option value="">No doctors available</option>
+                    <?php endif; ?>
+                </select>
 
-            <label for="appointment_date">Appointment Date:</label>
-            <input type="date" id="appointment_date" name="appointment_date" required>
+                <label for="appointment_date">Date</label>
+                <input type="date" id="appointment_date" name="appointment_date" required>
 
-            <label for="appointment_time">Appointment Time:</label>
-            <input type="time" id="appointment_time" name="appointment_time" required>
+                <label for="appointment_time">Time (12:00 PM to 10:00 PM)</label>
+                <input type="time" id="appointment_time" name="appointment_time" required>
 
-            <button type="submit" class="btn">Create Appointment</button>
-        </form>
-        <a href="patient.php" class="back-btn">Back to Profile</a>
-    </div>
-</body>
-</html>
-
+                <button class="button" type="submit">Create appointment</button>
+            </form>
+        </section>
+        <p><a href="patient.php">Back to your dashboard</a></p>
 <?php
-$conn->close();
-?>
+page_footer();
